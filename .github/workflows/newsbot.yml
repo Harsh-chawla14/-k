@@ -1,7 +1,7 @@
 name: news-bot
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,16 +22,25 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Run bot
+      - name: Run bot (loop ~5h40m, har 4 min me check)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-        run: python newsbot.py
-      - name: Save state
         run: |
           git config user.name "newsbot"
           git config user.email "newsbot@users.noreply.github.com"
-          git add state
-          git diff --cached --quiet || (git commit -m "state update" && git push)
+          save() {
+            git add state
+            git diff --cached --quiet || { git commit -qm "state update" && git push -q; } || true
+          }
+          end=$((SECONDS+20400))
+          i=0
+          while [ $SECONDS -lt $end ]; do
+            python newsbot.py || echo "run failed, next cycle me retry"
+            i=$((i+1))
+            if [ $((i % 5)) -eq 0 ]; then save; fi
+            sleep 240
+          done
+          save
